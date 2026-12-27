@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>謊言之塔 Spire of Deceit</title>
+  <style>
+    :root {
+      --bg: #070a16;
+      --panel: rgba(16, 22, 46, 0.92);
+      --panel-soft: rgba(27, 36, 74, 0.88);
+      --gold: #ebd088;
+      --ice: #9ddcff;
+      --text: #f3f6ff;
+      --muted: #9fb0db;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Noto Sans TC", sans-serif;
+      background: radial-gradient(circle at 50% 0%, #232d5e, var(--bg) 68%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px;
+      gap: 10px;
+    }
+    .topbar {
+      width: 100%;
+      max-width: 980px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--panel);
+      border: 1px solid rgba(235, 208, 136, 0.35);
+      border-radius: 14px;
+      padding: 10px 14px;
+    }
+    .title-group { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .title { font-weight: 700; color: var(--gold); letter-spacing: 0.04em; }
+    .room-tag { font-size: 13px; color: var(--ice); }
+    .controls { display: flex; flex-wrap: wrap; gap: 6px; }
+    button, label.btn {
+      background: var(--panel-soft);
+      color: var(--text);
+      border: 1px solid rgba(157, 220, 255, 0.32);
+      border-radius: 9px;
+      padding: 6px 11px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button:hover, label.btn:hover { border-color: var(--gold); }
+    .stage-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 980px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid rgba(235, 208, 136, 0.45);
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.55);
+      background: #070a14;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      touch-action: none;
+    }
+    .interact-fab {
+      position: absolute;
+      right: 18px;
+      bottom: 18px;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      background: linear-gradient(135deg, #2b3872, #182046);
+      color: var(--gold);
+      border: 1px solid var(--gold);
+      border-radius: 999px;
+      padding: 9px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .interact-fab.visible { display: inline-flex; }
+    .cg-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 7, 18, 0.86);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 50;
+      gap: 12px;
+    }
+    .cg-modal.open { display: flex; }
+    .cg-card {
+      max-width: 820px;
+      width: 100%;
+      background: #10162e;
+      border: 1px solid var(--gold);
+      border-radius: 16px;
+      padding: 14px;
+      text-align: center;
+    }
+    .cg-card img {
+      width: 100%;
+      max-height: 62vh;
+      object-fit: contain;
+      border-radius: 10px;
+      display: block;
+      margin: 0 auto 10px;
+      background: #090d1e;
+    }
+    .cg-fallback {
+      padding: 48px 18px;
+      border-radius: 10px;
+      background: radial-gradient(circle at top, #283878, #0b1024);
+      color: var(--ice);
+      margin-bottom: 10px;
+    }
+    .hud {
+      width: 100%;
+      max-width: 980px;
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 10px;
+    }
+    @media (max-width: 760px) {
+      .hud { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid rgba(157, 220, 255, 0.24);
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+    .dialogue-row {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+    }
+    .portrait-box {
+      width: 76px;
+      height: 92px;
+      border-radius: 10px;
+      border: 1px solid rgba(235, 208, 136, 0.45);
+      background: rgba(9, 13, 28, 0.85);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+      padding: 4px;
+    }
+    .portrait-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .portrait-box.hidden { display: none; }
+    .speaker { color: var(--gold); font-weight: 700; margin-bottom: 4px; }
+    .dialogue { min-height: 52px; line-height: 1.65; white-space: pre-line; }
+    .choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .minimap { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .minimap button.active { border-color: var(--gold); background: #2c3870; }
+    .meta { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="title-group">
+      <span class="title">謊言之塔 Spire of Deceit</span>
+      <span class="room-tag" id="roomLabel"></span>
+    </div>
+    <div class="controls">
+      <button id="genderBtn">玩家性別：女 ♀</button>
+      <button id="rerollBtn">重新骰位置</button>
+      <button id="portraitBtn">立繪槽位：開</button>
+      <label class="btn">
+        載入圖片備援
+        <input id="bgInput" type="file" accept="image/*" multiple hidden />
+      </label>
+    </div>
+  </div>
+
+  <div class="stage-wrap">
+    <canvas id="scene" width="960" height="540"></canvas>
+    <button class="interact-fab" id="interactFab">互動</button>
+  </div>
+
+  <div class="hud">
+    <div class="card">
+      <div class="dialogue-row">
+        <div class="portrait-box" id="portraitBox">立繪槽位</div>
+        <div style="flex:1;">
+          <div class="speaker" id="speaker">旁白</div>
+          <div class="dialogue" id="dialogue">塔內的星光低語著。</div>
+          <div class="choices" id="choices"></div>
+        </div>
+      </div>
+      <div class="meta" id="metaLine"></div>
+    </div>
+    <div class="card">
+      <div style="font-weight:700;color:var(--gold);margin-bottom:6px;">小地圖</div>
+      <div class="minimap" id="minimap"></div>
+      <div class="meta" id="invLine">背包：尚無道具</div>
+    </div>
+  </div>
+
+  <div class="cg-modal" id="cgModal">
+    <div class="cg-card">
+      <img id="cgImg" src="assets/stargaze.jpg" alt="兩人在塔頂看星星" />
+      <div class="cg-fallback" id="cgFallback" style="display:none;">
+        尚未偵測到 <code>assets/stargaze.jpg</code>，可點上方「載入圖片備援」選圖。
+      </div>
+      <div class="speaker" id="cgSpeaker">黑影牛奶餅乾＆藍莓塔餅乾</div>
+      <div class="dialogue" id="cgCaption">藍莓塔餅乾：「黑影…今天的星星好漂亮，像銀河一樣閃閃亮亮的」
+黑影牛奶餅乾：「嗯，跟我的小藍莓一樣漂亮」
+藍莓塔餅乾：「！！你別這樣逗我…」</div>
+      <div style="margin-top:10px;">
+        <button id="cgCloseBtn">繼續</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PORTRAITS = {
+      shadow_milk: {
+        smug: "assets/portrait_shadow_milk_smug.png",
+        annoyed: "assets/portrait_shadow_milk_annoyed.png",
+        calm: "assets/portrait_shadow_milk_calm.png",
+        soft: "assets/portrait_shadow_milk_soft.png"
+      },
+      blueberry: {
+        calm: "assets/portrait_blueberry_calm.png",
+        smile: "assets/portrait_blueberry_smile.png",
+        shy: "assets/portrait_blueberry_shy.png",
+        annoyed: "assets/portrait_blueberry_annoyed.png"
+      },
+      player_f: {
+        neutral: "assets/portrait_player_f_neutral.png",
+        surprised: "assets/portrait_player_f_surprised.png"
+      },
+      player_m: {
+        neutral: "assets/portrait_player_m_neutral.png",
+        surprised: "assets/portrait_player_m_surprised.png"
+      }
+    };
+
+    const CG_IMAGES = {
+      stargaze: "assets/stargaze.jpg"
+    };
+
+    // 只有大廳、走廊、外面的花園、走廊的畫像有圖片背景，其餘使用漸層 + 程式繪製房間物品
+    const ROOMS = [
+      { id: "lobby", name: "大廳", bg: "assets/bg_tower_title.png", pal: ["#27346b", "#0c1124"], spots: [
+        { label: "走廊", to: "corridor", x: 0.84, y: 0.58 }
+      ]},
+      { id: "corridor", name: "主走廊", bg: "assets/bg_corridor.jpg", pal: ["#333266", "#11132b"], spots: [
+        { label: "大廳", to: "lobby", x: 0.11, y: 0.64 },
+        { label: "藍莓房", to: "blueberry_room", x: 0.25, y: 0.34 },
+        { label: "黑影房", to: "shadow_room", x: 0.40, y: 0.34 },
+        { label: "浴室", to: "bathroom", x: 0.55, y: 0.34 },
+        { label: "蘋果糖房", lockedMsg: "蘋果糖餅乾好像不在家，還是別進去了", x: 0.70, y: 0.34 },
+        { label: "黑藍寶石房", lockedMsg: "黑藍寶石餅乾好像不在家，還是別進去了", x: 0.86, y: 0.34 },
+        { label: "雜物間", to: "storage", x: 0.14, y: 0.82 },
+        { label: "廚房", to: "kitchen", x: 0.86, y: 0.60 },
+        { label: "花園", to: "garden", x: 0.86, y: 0.82 },
+        { label: "畫像", action: "portrait", x: 0.50, y: 0.64 }
+      ]},
+      { id: "blueberry_room", name: "藍莓塔的房間", bg: null, pal: ["#283978", "#0d1430"], spots: [
+        { label: "回走廊", to: "corridor", x: 0.15, y: 0.76 },
+        { label: "書桌", action: "desk", x: 0.68, y: 0.58 }
+      ]},
+      { id: "shadow_room", name: "黑影牛奶的房間", bg: null, pal: ["#251e59", "#09081a"], spots: [
+        { label: "回走廊", to: "corridor", x: 0.15, y: 0.76 },
+        { label: "寶座", action: "throne", x: 0.56, y: 0.50 }
+      ]},
+      { id: "bathroom", name: "浴室", bg: null, pal: ["#1d4363", "#0a1926"], spots: [
+        { label: "回走廊", to: "corridor", x: 0.15, y: 0.76 },
+        { label: "浴缸", action: "tub", x: 0.68, y: 0.60 }
+      ]},
+      { id: "kitchen", name: "廚房", bg: null, pal: ["#4a325c", "#181021"], spots: [
+        { label: "回走廊", to: "corridor", x: 0.15, y: 0.76 },
+        { label: "料理台", action: "cook", x: 0.72, y: 0.58 }
+      ]},
+      { id: "storage", name: "雜物間", bg: null, pal: ["#38314a", "#14111c"], spots: [
+        { label: "回走廊", to: "corridor", x: 0.15, y: 0.76 },
+        { label: "木偶箱", action: "puppets", x: 0.70, y: 0.60 }
+      ]},
+      { id: "garden", name: "外面的花園", bg: "assets/bg_garden.png", pal: ["#1d4a57", "#0a1c24"], spots: [
+        { label: "回走廊", to: "corridor", x: 0.15, y: 0.76 },
+        { label: "藍玫瑰", action: "roses", x: 0.48, y: 0.78 },
+        { label: "塔頂", to: "roof", x: 0.84, y: 0.34 }
+      ]},
+      { id: "roof", name: "塔頂", bg: null, pal: ["#14204a", "#050814"], spots: [
+        { label: "回花園", to: "garden", x: 0.15, y: 0.76 },
+        { label: "看星星", action: "stargaze", x: 0.78, y: 0.44 }
+      ]}
+    ];
+
+    const state = {
+      room: "corridor",
+      gender: "female",
+      player: { x: 480, y: 400, facing: 1, walkPhase: 0 },
+      target: null,
+      occupants: { blueberry: "garden", shadow: "shadow_room" },
+      sawGardenCoop: false,
+      sawCorridorCoop: false,
+      showPortraits: true,
+      inventory: [],
+      tipsShown: 0,
+      nearbyTarget: null
+    };
+
+    const images = {};
+    ["assets/bg_tower_title.png", "assets/bg_corridor.jpg", "assets/bg_garden.png", "assets/bg_knowledge.jpg"].forEach(src => {
+      const img = new Image();
+      img.src = src;
+      images[src] = img;
+    });
+
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+    const fab = document.getElementById("interactFab");
+    const cgModal = document.getElementById("cgModal");
+    const cgImg = document.getElementById("cgImg");
+    const cgFallback = document.getElementById("cgFallback");
+
+    cgImg.src = CG_IMAGES.stargaze;
+    cgImg.onerror = () => {
+      cgImg.style.display = "none";
+      cgFallback.style.display = "block";
+    };
+    cgImg.onload = () => {
+      cgImg.style.display = "block";
+      cgFallback.style.display = "none";
+    };
+
+    function getRoom(id = state.room) { return ROOMS.find(r => r.id === id); }
+    function whoInRoom(roomId) {
+      const list = [];
+      if (state.occupants.blueberry === roomId) list.push("藍莓塔餅乾");
+      if (state.occupants.shadow === roomId) list.push("黑影牛奶餅乾");
+      return list;
+    }
+
+    function updatePortraitBox(speaker, mood = "calm") {
+      const box = document.getElementById("portraitBox");
+      if (!state.showPortraits) {
+        box.classList.add("hidden");
+        return;
+      }
+      box.classList.remove("hidden");
+      let src = null;
+      if (speaker.includes("黑影牛奶")) src = PORTRAITS.shadow_milk[mood] || PORTRAITS.shadow_milk.calm;
+      else if (speaker.includes("藍莓") || speaker.includes("小藍莓")) src = PORTRAITS.blueberry[mood] || PORTRAITS.blueberry.calm;
+      else {
+        const set = state.gender === "male" ? PORTRAITS.player_m : PORTRAITS.player_f;
+        src = set[mood] || set.neutral;
+      }
+      box.innerHTML = `<img src="${src}" alt="${speaker}" onerror="this.remove();this.parentNode.textContent='${speaker}\\n(${mood})';" />`;
+    }
+
+    function setDialogue(speaker, text, choices = [], mood = "calm") {
+      document.getElementById("speaker").textContent = speaker;
+      document.getElementById("dialogue").textContent = text;
+      updatePortraitBox(speaker, mood);
+      const wrap = document.getElementById("choices");
+      wrap.innerHTML = "";
+      choices.forEach(c => {
+        const b = document.createElement("button");
+        b.textContent = c.label;
+        b.onclick = c.onClick;
+        wrap.appendChild(b);
+      });
+    }
+
+    function maybeShowTip(msg) {
+      if (state.tipsShown >= 2) return;
+      state.tipsShown += 1;
+      setDialogue("提示", msg, [], "neutral");
+    }
+
+    function rerollPositions() {
+      // 機率權重：花園 30%、塔頂 30%、其他房間合計或各 10%
+      const pool = [
+        { id: "garden", w: 30 },
+        { id: "roof", w: 30 },
+        { id: "lobby", w: 10 },
+        { id: "corridor", w: 10 },
+        { id: "blueberry_room", w: 10 },
+        { id: "shadow_room", w: 10 },
+        { id: "bathroom", w: 10 },
+        { id: "kitchen", w: 10 },
+        { id: "storage", w: 10 }
+      ];
+      const total = pool.reduce((s, p) => s + p.w, 0);
+      function pickWeighted() {
+        let r = Math.random() * total;
+        for (const p of pool) {
+          r -= p.w;
+          if (r <= 0) return p.id;
+        }
+        return "garden";
+      }
+
+      const bRoom = pickWeighted();
+      state.occupants.blueberry = bRoom;
+      const coopChance = (bRoom === "garden" || bRoom === "roof") ? 0.30 : 0.10;
+      state.occupants.shadow = Math.random() < coopChance ? bRoom : pickWeighted();
+
+      if (state.occupants.blueberry === "garden" && state.occupants.shadow === "garden") state.sawGardenCoop = true;
+      if (state.occupants.blueberry === "corridor" && state.occupants.shadow === "corridor") state.sawCorridorCoop = true;
+      renderHUD();
+    }
+
+    function triggerBlueberryDoorBlock() {
+      if (state.sawGardenCoop || state.sawCorridorCoop) {
+        setDialogue("黑影牛奶餅乾", "嘖，不是說了不準靠近這裡嗎，離開", [
+          { label: "離開", onClick: () => setDialogue("旁白", "你退回了走廊中央。", [], "neutral") }
+        ], "annoyed");
+      } else {
+        setDialogue("黑影牛奶餅乾", "不對不對~這裡可不是你該來打擾的地方", [
+          { label: "這間房間你藏了什麼？", onClick: () => setDialogue("黑影牛奶餅乾", "觀眾只需要乖乖看戲，後台的秘密可不是給隨便打聽的。", [], "smug") },
+          { label: "順著他的話", onClick: () => setDialogue("黑影牛奶餅乾", "算你識相~乖乖去別處逛吧。", [], "calm") },
+          { label: "離開", onClick: () => setDialogue("旁白", "你轉身離開了藍莓塔房門前。", [], "neutral") }
+        ], "smug");
+      }
+    }
+
+    function tryEnterRoom(targetId) {
+      if (targetId === "blueberry_room" && state.room === "corridor") {
+        triggerBlueberryDoorBlock();
+        return;
+      }
+      if (targetId === "bathroom") {
+        const occ = whoInRoom("bathroom");
+        if (occ.length === 2) {
+          setDialogue("黑影牛奶餅乾", "你想進來浴室？現在可不行，我和小藍莓在裡面，別來打擾", [], "annoyed");
+          return;
+        }
+        if (occ.includes("黑影牛奶餅乾")) {
+          setDialogue("黑影牛奶餅乾", "你想進來浴室？現在可不行，我還在裡面，別來打擾", [], "annoyed");
+          return;
+        }
+        if (occ.includes("藍莓塔餅乾")) {
+          setDialogue("藍莓塔餅乾", "抱歉，我在浴室裡喔，可能要等我一下！", [], "shy");
+          return;
+        }
+      }
+      if (targetId === "storage") {
+        const occ = whoInRoom("storage");
+        if (occ.length === 2) {
+          setDialogue("門內的聲音", "黑影牛奶餅乾：「小藍莓，幫我把木偶們拿來好嗎？」\n藍莓塔餅乾：「木偶…阿！在這裡~」", [], "soft");
+          return;
+        }
+      }
+
+      state.room = targetId;
+      state.player.x = 480;
+      state.player.y = 405;
+      state.target = null;
+
+      const occ = whoInRoom(targetId);
+      if (occ.length === 2) {
+        if (targetId === "garden") {
+          state.sawGardenCoop = true;
+          setDialogue("黑影牛奶餅乾＆藍莓塔餅乾",
+            "黑影牛奶餅乾：「喔？有觀眾為了看未公開的劇本跑來這裡了」\n藍莓塔餅乾：「黑影你別這樣嚇人家啦！」\n藍莓塔餅乾：「花園這裡都可以隨便看看~我先帶黑影離開啦」",
+            [{ label: "目送他們離開", onClick: () => {
+              state.occupants.blueberry = "blueberry_room";
+              state.occupants.shadow = "shadow_room";
+              setDialogue("旁白", "兩人說完便牽著手離開了花園。", [], "neutral");
+              renderHUD();
+            }}], "soft");
+        } else if (targetId === "roof") {
+          setDialogue("旁白",
+            "藍莓塔餅乾：「黑影…今天的星星好漂亮，像銀河一樣閃閃亮亮的」\n黑影牛奶餅乾：「嗯，跟我的小藍莓一樣漂亮」\n藍莓塔餅乾：「！！你別這樣逗我…」",
+            [{ label: "一起看星星（開啟 CG）", onClick: openStargazeCG }], "soft");
+        } else if (targetId === "corridor") {
+          state.sawCorridorCoop = true;
+          setDialogue("黑影牛奶餅乾＆藍莓塔餅乾",
+            "黑影牛奶餅乾：「喔？有觀眾為了看未公開的劇本跑來這裡了」\n藍莓塔餅乾：「黑影你別這樣嚇人家啦！」", [], "smug");
+        } else if (targetId === "kitchen") {
+          setDialogue("黑影牛奶餅乾＆藍莓塔餅乾",
+            "藍莓塔餅乾：「黑影…我拿不到糖粉…幫我拿好不好？」\n黑影牛奶餅乾：「拿好了，別像上次一樣把自己弄得全身都是糖粉」", [], "soft");
+        }
+      } else if (occ.length === 1) {
+        const who = occ[0];
+        if (who === "黑影牛奶餅乾") {
+          if (targetId === "corridor") setDialogue(who, "你在這裡晃什麼？別擋到演出動線了。", [], "smug");
+          else if (targetId === "storage") setDialogue(who, "有觀眾闖進後台了？這裡可不是你該來的地方", [], "annoyed");
+          else if (targetId === "garden") setDialogue(who, "嗯？你居然能找到來花園的路？小心點，可別踩到小藍莓盡心養的花，踩到的話…後果自負", [], "smug");
+          else if (targetId === "roof") setDialogue("旁白", "你看見了黑影牛奶餅乾在塔頂看著星星，還是別打擾他了吧", [], "neutral");
+          else setDialogue(who, "你在這裡啊。", [], "smug");
+        } else {
+          if (targetId === "corridor") setDialogue(who, "誒？居然在這裡遇見你~謊言之塔很大，小心迷路喔！", [], "smile");
+          else if (targetId === "storage") setDialogue(who, "你好呀~我在整理雜物間", [
+            { label: "問她需不需要幫忙", onClick: () => setDialogue(who, "那真是太好了！謝謝你", [], "smile") },
+            { label: "離開", onClick: () => setDialogue("旁白", "你輕輕帶上門離開了。", [], "neutral") }
+          ], "smile");
+          else if (targetId === "garden") setDialogue(who, "你也是來賞花的嗎~最近藍玫瑰開的很漂亮喔！", [], "smile");
+          else if (targetId === "kitchen") setDialogue(who, "阿！正好你來了，要不要嘗嘗剛出爐的藍莓塔！", [
+            { label: "接受", onClick: () => {
+              if (!state.inventory.includes("小藍莓親手烤的藍莓塔")) state.inventory.push("小藍莓親手烤的藍莓塔");
+              setDialogue("旁白", "獲得了道具：「小藍莓親手烤的藍莓塔」。", [], "neutral");
+              renderHUD();
+            }},
+            { label: "婉拒", onClick: () => setDialogue("旁白", "你禮貌婉拒了，無事發生。", [], "neutral") }
+          ], "smile");
+          else if (targetId === "roof") setDialogue(who, "你也是來看星星的嗎？今天天氣很好，能很明顯的看到星星喔！", [], "smile");
+          else setDialogue(who, "你在這裡啊。", [], "smile");
+        }
+      } else {
+        setDialogue("旁白", `你來到了${getRoom(targetId).name}。`, [], "neutral");
+      }
+      renderHUD();
+    }
+
+    function openStargazeCG() {
+      updatePortraitBox("黑影牛奶餅乾", "soft");
+      cgModal.classList.add("open");
+    }
+
+    function triggerInteract(item) {
+      if (!item) return;
+      if (item.kind === "npc") {
+        tryEnterRoom(state.room);
+        return;
+      }
+      if (item.spot.lockedMsg) {
+        setDialogue("旁白", item.spot.lockedMsg, [], "neutral");
+        return;
+      }
+      if (item.spot.to) return tryEnterRoom(item.spot.to);
+      if (item.spot.action === "portrait") {
+        setDialogue("旁白", "畫像裡映著知識之塔未曾墮落前的模樣。", [], "neutral");
+      } else if (item.spot.action === "throne") {
+        setDialogue("黑影牛奶餅乾", "喂喂喂，那裡可不是你能坐的，我可沒有允許觀眾親自上台演出", [], "annoyed");
+      } else if (item.spot.action === "cook") {
+        if (state.occupants.blueberry === "kitchen" && whoInRoom("kitchen").length === 1) {
+          setDialogue("藍莓塔餅乾", "阿！正好你來了，要不要嘗嘗剛出爐的藍莓塔！", [
+            { label: "接受", onClick: () => {
+              if (!state.inventory.includes("小藍莓親手烤的藍莓塔")) state.inventory.push("小藍莓親手烤的藍莓塔");
+              setDialogue("旁白", "獲得了道具：「小藍莓親手烤的藍莓塔」。", [], "neutral");
+              renderHUD();
+            }},
+            { label: "婉拒", onClick: () => setDialogue("旁白", "你禮貌婉拒了，無事發生。", [], "neutral") }
+          ], "smile");
+        } else {
+          setDialogue("旁白", "料理台還留著剛烤完甜點的餘溫與香氣。", [], "neutral");
+        }
+      } else if (item.spot.action === "puppets") {
+        setDialogue("旁白", "木箱裡整齊放著幾個精緻的線偶與道具。", [], "neutral");
+      } else if (item.spot.action === "roses") {
+        setDialogue("旁白", "幾叢藍玫瑰在月色下開得正盛。", [], "neutral");
+      } else if (item.spot.action === "desk") {
+        setDialogue("旁白", "書桌上整齊疊著筆記與茶杯。", [], "neutral");
+      } else if (item.spot.action === "tub") {
+        setDialogue("旁白", "熱氣已經散去，浴室裡相當安靜。", [], "neutral");
+      } else if (item.spot.action === "stargaze") {
+        const occ = whoInRoom("roof");
+        if (occ.length === 2) {
+          openStargazeCG();
+        } else if (occ.includes("黑影牛奶餅乾")) {
+          setDialogue("旁白", "你看見了黑影牛奶餅乾在塔頂看著星星，還是別打擾他了吧", [], "neutral");
+        } else {
+          setDialogue("旁白", "夜空很清澈，繁星點點。", [], "neutral");
+        }
+      }
+    }
+
+    function getSpotRects(room) {
+      const w = 72, h = 24;
+      return room.spots.map(spot => ({
+        kind: "spot",
+        spot,
+        cx: spot.x * canvas.width,
+        cy: spot.y * canvas.height,
+        x: spot.x * canvas.width - w / 2,
+        y: spot.y * canvas.height - h / 2,
+        w, h
+      }));
+    }
+
+    function getNpcEntities() {
+      const occ = whoInRoom(state.room);
+      return occ.map((name, i) => ({
+        kind: "npc",
+        name,
+        cx: canvas.width * (occ.length === 2 ? 0.36 + i * 0.28 : 0.62),
+        cy: canvas.height * 0.74
+      }));
+    }
+
+    // 為沒有圖片背景的房間與物品繪製可視化物件
+    function drawRoomDecor(room) {
+      ctx.save();
+      if (room.id === "shadow_room") {
+        // 寶座
+        ctx.fillStyle = "#2b1c4f";
+        ctx.strokeStyle = "#ebd088";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(495, 195, 86, 115, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#191030";
+        ctx.fillRect(508, 265, 60, 45);
+      } else if (room.id === "kitchen") {
+        // 料理台
+        ctx.fillStyle = "#5c4033";
+        ctx.strokeStyle = "#ebd088";
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(610, 290, 175, 58);
+        ctx.strokeRect(610, 290, 175, 58);
+        // 藍莓塔盤子
+        ctx.fillStyle = "#f3f6ff";
+        ctx.beginPath();
+        ctx.ellipse(690, 288, 24, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#5d4399";
+        ctx.beginPath();
+        ctx.arc(690, 284, 12, Math.PI, 0);
+        ctx.fill();
+      } else if (room.id === "storage") {
+        // 木偶箱與貨架
+        ctx.fillStyle = "#4d3c2e";
+        ctx.fillRect(600, 295, 140, 75);
+        ctx.strokeStyle = "#c9a679";
+        ctx.strokeRect(600, 295, 140, 75);
+      } else if (room.id === "bathroom") {
+        // 浴缸
+        ctx.fillStyle = "#d9ecff";
+        ctx.beginPath();
+        ctx.roundRect(570, 300, 165, 58, 18);
+        ctx.fill();
+        ctx.fillStyle = "#7cc6fe";
+        ctx.beginPath();
+        ctx.roundRect(584, 308, 137, 24, 10);
+        ctx.fill();
+      } else if (room.id === "roof") {
+        // 星空
+        for (let i = 0; i < 45; i++) {
+          const sx = (i * 197 + 43) % canvas.width;
+          const sy = (i * 89 + 19) % 280;
+          ctx.fillStyle = i % 3 === 0 ? "#ebd088" : "#d8ebff";
+          ctx.beginPath();
+          ctx.arc(sx, sy, i % 5 === 0 ? 2.2 : 1.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // 石欄
+        ctx.fillStyle = "#263152";
+        ctx.fillRect(0, 330, canvas.width, 16);
+      } else if (room.id === "blueberry_room") {
+        // 書桌
+        ctx.fillStyle = "#4b3869";
+        ctx.fillRect(585, 295, 140, 50);
+        ctx.strokeStyle = "#ebd088";
+        ctx.strokeRect(585, 295, 140, 50);
+      } else if (room.id === "corridor") {
+        // 走廊畫像（背景載入失敗時也有視覺提示）
+        const pImg = images["assets/bg_knowledge.jpg"];
+        ctx.strokeStyle = "#ebd088";
+        ctx.lineWidth = 3;
+        if (pImg && pImg.complete && pImg.naturalWidth > 0) {
+          ctx.drawImage(pImg, 435, 235, 90, 72);
+        } else {
+          ctx.fillStyle = "#2b325c";
+          ctx.fillRect(435, 235, 90, 72);
+        }
+        ctx.strokeRect(435, 235, 90, 72);
+      }
+      ctx.restore();
+    }
+
+    function drawCharacter(x, y, role, gender, phase, facing) {
+      const bob = Math.sin(phase) * 3;
+      ctx.save();
+      ctx.translate(x, y);
+
+      ctx.fillStyle = "rgba(0,0,0,0.38)";
+      ctx.beginPath();
+      ctx.ellipse(0, 34, 22, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.scale(facing, 1);
+      const isShadow = role.includes("黑影牛奶");
+      const isBerry = role.includes("藍莓");
+      const isMale = isShadow || (!isBerry && gender === "male");
+
+      ctx.fillStyle = isShadow ? "#25388a" : isBerry ? "#5e46b8" : isMale ? "#324878" : "#6c488f";
+      ctx.beginPath();
+      ctx.moveTo(-14, -12 + bob);
+      ctx.quadraticCurveTo(-24, 16 + bob, -18, 32);
+      ctx.lineTo(18, 32);
+      ctx.quadraticCurveTo(22, 14 + bob, 14, -12 + bob);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = isShadow ? "#4e7dff" : isBerry ? "#b39cff" : isMale ? "#76a8ff" : "#f2a7d0";
+      if (isMale) {
+        ctx.beginPath();
+        ctx.roundRect(-14, -10 + bob, 28, 34, 8);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(-9, -10 + bob);
+        ctx.lineTo(9, -10 + bob);
+        ctx.lineTo(18, 31);
+        ctx.lineTo(-18, 31);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.fillStyle = "#ffe6d8";
+      ctx.beginPath();
+      ctx.arc(0, -24 + bob, 12.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = isShadow ? "#1a2866" : isBerry ? "#473599" : isMale ? "#293b66" : "#533575";
+      ctx.beginPath();
+      ctx.arc(0, -27 + bob, 13.5, Math.PI * 0.92, Math.PI * 2.08);
+      ctx.fill();
+
+      if (!isMale) {
+        ctx.fillRect(-14, -25 + bob, 5, 28);
+        ctx.fillRect(9, -25 + bob, 5, 28);
+        ctx.fillStyle = isBerry ? "#ffd685" : "#ff9ec4";
+        ctx.beginPath();
+        ctx.ellipse(0, -39 + bob, 7, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (isShadow) {
+        ctx.strokeStyle = "#ebd088";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(19, 28);
+        ctx.lineTo(22, -16 + bob);
+        ctx.stroke();
+        ctx.fillStyle = "#9ddcff";
+        ctx.beginPath();
+        ctx.arc(22, -20 + bob, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      const badge = isShadow ? "黑影牛奶 ♂" : isBerry ? "藍莓塔 ♀" : `玩家 ${isMale ? "♂" : "♀"}`;
+      ctx.fillStyle = "rgba(8, 12, 26, 0.78)";
+      ctx.beginPath();
+      ctx.roundRect(x - 42, y - 58 + bob, 84, 17, 6);
+      ctx.fill();
+      ctx.fillStyle = "#f3f6ff";
+      ctx.font = "11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(badge, x, y - 49.5 + bob);
+    }
+
+    function update() {
+      if (state.target) {
+        const dx = state.target.x - state.player.x;
+        const dy = state.target.y - state.player.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 6) {
+          const speed = 3.2;
+          state.player.x += (dx / dist) * speed;
+          state.player.y += (dy / dist) * speed;
+          state.player.facing = dx >= 0 ? 1 : -1;
+          state.player.walkPhase += 0.22;
+        } else {
+          state.player.x = state.target.x;
+          state.player.y = state.target.y;
+          state.target = null;
+        }
+      }
+
+      const room = getRoom();
+      const candidates = [...getSpotRects(room), ...getNpcEntities()];
+      let nearest = null;
+      let bestDist = 78;
+      candidates.forEach(c => {
+        const d = Math.hypot(c.cx - state.player.x, c.cy - state.player.y);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = c;
+        }
+      });
+
+      state.nearbyTarget = nearest;
+      if (nearest) {
+        fab.classList.add("visible");
+        fab.textContent = nearest.kind === "npc" ? `交談：${nearest.name}` : `互動：${nearest.spot.label}`;
+        maybeShowTip("靠近目標後可按右下角「互動」或 Space 鍵觸發。");
+      } else {
+        fab.classList.remove("visible");
+      }
+    }
+
+    function draw() {
+      update();
+      const room = getRoom();
+      const img = room.bg ? images[room.bg] : null;
+      if (img && img.complete && img.naturalWidth > 0) {
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      } else {
+        const g = ctx.createLinearGradient(0, 0, 0, canvas.height);
+        g.addColorStop(0, room.pal[0]);
+        g.addColorStop(1, room.pal[1]);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+
+      ctx.fillStyle = "rgba(6, 9, 20, 0.20)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      drawRoomDecor(room);
+
+      getNpcEntities().forEach(npc => {
+        drawCharacter(npc.cx, npc.cy, npc.name, "female", performance.now() * 0.004, -1);
+      });
+      drawCharacter(state.player.x, state.player.y, "玩家", state.gender, state.player.walkPhase, state.player.facing);
+
+      const bathOccupied = whoInRoom("bathroom").length > 0;
+      const storageCoop = whoInRoom("storage").length === 2;
+      getSpotRects(room).forEach(({ spot, x, y, w, h }) => {
+        const locked = (spot.to === "bathroom" && bathOccupied) || (spot.to === "storage" && storageCoop) || Boolean(spot.lockedMsg);
+        ctx.fillStyle = locked ? "rgba(95, 24, 52, 0.9)" : "rgba(12, 17, 38, 0.86)";
+        ctx.strokeStyle = locked ? "#ff8fb1" : "#ebd088";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#f3f6ff";
+        ctx.font = "11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText((locked ? "🔒" : "") + spot.label, x + w / 2, y + h / 2);
+      });
+
+      requestAnimationFrame(draw);
+    }
+
+    canvas.addEventListener("pointerdown", e => {
+      const rect = canvas.getBoundingClientRect();
+      const px = (e.clientX - rect.left) * (canvas.width / rect.width);
+      const py = (e.clientY - rect.top) * (canvas.height / rect.height);
+      state.target = { x: px, y: py };
+    });
+
+    fab.onclick = () => triggerInteract(state.nearbyTarget);
+    cgModal.onclick = e => { if (e.target === cgModal || e.target === cgImg) cgModal.classList.remove("open"); };
+    document.getElementById("cgCloseBtn").onclick = () => cgModal.classList.remove("open");
+
+    window.addEventListener("keydown", e => {
+      if (e.code === "Escape") cgModal.classList.remove("open");
+      if ((e.code === "Space" || e.code === "KeyE") && state.nearbyTarget && !cgModal.classList.contains("open")) {
+        e.preventDefault();
+        triggerInteract(state.nearbyTarget);
+      }
+    });
+
+    function renderHUD() {
+      const room = getRoom();
+      document.getElementById("roomLabel").textContent = `｜目前：${room.name}`;
+      const map = document.getElementById("minimap");
+      map.innerHTML = "";
+      ROOMS.forEach(r => {
+        const btn = document.createElement("button");
+        const occ = whoInRoom(r.id);
+        const lock = (r.id === "bathroom" && occ.length > 0) || (r.id === "storage" && occ.length === 2) ? " 🔒" : "";
+        btn.textContent = r.name + lock;
+        if (r.id === state.room) btn.classList.add("active");
+        btn.onclick = () => tryEnterRoom(r.id);
+        map.appendChild(btn);
+      });
+
+      const bathOcc = whoInRoom("bathroom");
+      document.getElementById("metaLine").textContent =
+        `花園同框：${state.sawGardenCoop ? "是" : "否"} ｜ 走廊同框：${state.sawCorridorCoop ? "是" : "否"}` +
+        (bathOcc.length ? ` ｜ 浴室佔用：${bathOcc.join("、")}` : "");
+      document.getElementById("invLine").textContent =
+        state.inventory.length ? `背包：${state.inventory.join("、")}` : "背包：尚無道具";
+    }
+
+    document.getElementById("genderBtn").onclick = e => {
+      state.gender = state.gender === "female" ? "male" : "female";
+      e.target.textContent = `玩家性別：${state.gender === "female" ? "女 ♀" : "男 ♂"}`;
+    };
+    document.getElementById("rerollBtn").onclick = rerollPositions;
+    document.getElementById("portraitBtn").onclick = e => {
+      state.showPortraits = !state.showPortraits;
+      e.target.textContent = `立繪槽位：${state.showPortraits ? "開" : "關"}`;
+      updatePortraitBox(document.getElementById("speaker").textContent);
+    };
+    document.getElementById("bgInput").addEventListener("change", e => {
+      Array.from(e.target.files || []).forEach(file => {
+        const url = URL.createObjectURL(file);
+        const n = file.name.toLowerCase();
+        if (n.includes("stargaze")) {
+          cgImg.src = url;
+          return;
+        }
+        const img = new Image();
+        img.src = url;
+        if (n.includes("garden")) images["assets/bg_garden.png"] = img;
+        else if (n.includes("knowledge")) images["assets/bg_knowledge.jpg"] = img;
+        else if (n.includes("corridor")) images["assets/bg_corridor.jpg"] = img;
+        else images["assets/bg_tower_title.png"] = img;
+      });
+    });
+
+    maybeShowTip("點擊畫面讓角色走近目標，靠近後再按互動鍵（僅提示兩次）。");
+    renderHUD();
+    draw();
+  </script>
+</body>
+</html>
