@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>謊言之塔 Spire of Deceit — 試玩版</title>
+  <style>
+    :root {
+      --bg: #0b0d1e;
+      --panel: rgba(18, 22, 48, 0.92);
+      --gold: #d8b56a;
+      --ice: #8ad8ff;
+      --text: #eef2ff;
+      --muted: #a6b1d6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Noto Sans TC", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+    header {
+      width: 100%;
+      max-width: 960px;
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(216,181,106,.35);
+      background: rgba(12,15,34,.9);
+    }
+    button {
+      background: #1d2452;
+      color: var(--text);
+      border: 1px solid var(--gold);
+      border-radius: 6px;
+      padding: 6px 10px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    button:hover { background: #2b3575; }
+    .wrap {
+      position: relative;
+      width: 100%;
+      max-width: 960px;
+      padding: 10px;
+      display: grid;
+      grid-template-columns: 1fr 220px;
+      gap: 10px;
+    }
+    @media (max-width: 760px) {
+      .wrap { grid-template-columns: 1fr; }
+    }
+    canvas {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      background: #12152c;
+      border: 1px solid var(--gold);
+      border-radius: 8px;
+      display: block;
+      touch-action: none;
+    }
+    .side {
+      background: var(--panel);
+      border: 1px solid rgba(216,181,106,.4);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 13px;
+    }
+    .map-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 5px;
+      margin: 8px 0 12px;
+    }
+    .room-btn {
+      font-size: 11px;
+      padding: 5px 4px;
+      text-align: center;
+      opacity: .9;
+    }
+    .room-btn.active {
+      outline: 2px solid var(--ice);
+      background: #2f3b85;
+    }
+    .room-btn.locked {
+      opacity: .55;
+      border-style: dashed;
+    }
+    .dialog {
+      width: 100%;
+      max-width: 940px;
+      background: var(--panel);
+      border: 1px solid var(--gold);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .speaker { color: var(--ice); font-weight: 700; margin-bottom: 4px; }
+    .choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .inv-item {
+      background: rgba(138,216,255,.12);
+      border: 1px solid rgba(138,216,255,.45);
+      border-radius: 6px;
+      padding: 5px 7px;
+      margin-top: 5px;
+      font-size: 12px;
+    }
+    .pad {
+      display: flex;
+      gap: 6px;
+      justify-content: center;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div><strong>謊言之塔 Spire of Deceit</strong> <span id="roomLabel" style="color:var(--ice);margin-left:8px;"></span></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button onclick="rerollEncounters(true)">重新骰位置</button>
+      <button onclick="togglePortrait()">立繪槽位：開/關</button>
+      <label class="room-btn" style="border:1px solid var(--gold);border-radius:6px;padding:6px 8px;cursor:pointer;">
+        載入背景圖(本機)
+        <input type="file" accept="image/*" multiple style="display:none" onchange="handleBgUpload(event)" />
+      </label>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div>
+      <canvas id="game" width="960" height="540"></canvas>
+      <div class="pad">
+        <button onclick="moveStep(0,-24)">↑</button>
+        <button onclick="moveStep(-24,0)">←</button>
+        <button onclick="moveStep(0,24)">↓</button>
+        <button onclick="moveStep(24,0)">→</button>
+        <button onclick="interactNearest()">互動 (Space)</button>
+      </div>
+    </div>
+
+    <aside class="side">
+      <strong>小地圖</strong>
+      <div id="map" class="map-grid"></div>
+      <strong>背包／道具</strong>
+      <div id="inventory" style="color:var(--muted);margin-top:4px;">尚無道具</div>
+      <hr style="border-color:rgba(255,255,255,.12);margin:10px 0;">
+      <div id="flags" style="font-size:11px;color:var(--muted);"></div>
+    </aside>
+  </div>
+
+  <section class="dialog">
+    <div style="display:flex;gap:12px;align-items:flex-start;">
+      <div id="portraitBox" style="width:68px;height:68px;border:1px solid var(--gold);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;text-align:center;flex-shrink:0;background:#101533;">立繪槽位</div>
+      <div style="flex:1;">
+        <div id="speaker" class="speaker">旁白</div>
+        <div id="dialogText">點擊畫面地板、方向鍵或右側小地圖開始探索。</div>
+        <div id="choices" class="choices"></div>
+      </div>
+    </div>
+  </section>
+
+<script>
+const BG_PATHS = {
+  title: 'assets/bg_tower_title.png',
+  corridor: 'assets/bg_corridor.jpg',
+  knowledge: 'assets/bg_knowledge.jpg',
+  garden: 'assets/bg_garden.png'
+};
+
+const ROOMS = [
+  { id: 'lobby', name: '大廳', bg: 'title', exits: [{ label: '前往走廊', to: 'corridor', x: 840, y: 270 }] },
+  {
+    id: 'corridor', name: '主走廊', bg: 'corridor',
+    doors: [
+      { label: '藍莓塔的房間', to: 'blueberry_room', x: 140, y: 150, special: 'blueberry_door' },
+      { label: '蘋果糖餅乾的房間', to: null, x: 320, y: 150, lockedMsg: '蘋果糖餅乾好像不在家，還是別進去了' },
+      { label: '黑藍寶石餅乾的房間', to: null, x: 500, y: 150, lockedMsg: '黑藍寶石餅乾好像不在家，還是別進去了' },
+      { label: '黑影牛奶的房間', to: 'shadow_room', x: 680, y: 150 },
+      { label: '浴室', to: 'bathroom', x: 160, y: 420 },
+      { label: '廚房', to: 'kitchen', x: 360, y: 420 },
+      { label: '雜物間', to: 'storage', x: 560, y: 420 },
+      { label: '外面的花園', to: 'garden', x: 780, y: 420 },
+      { label: '塔頂', to: 'roof', x: 850, y: 150 },
+      { label: '回大廳', to: 'lobby', x: 60, y: 270 }
+    ],
+    props: [{ label: '知識之塔畫像', x: 480, y: 260, type: 'painting' }]
+  },
+  { id: 'blueberry_room', name: '藍莓塔的房間', bg: 'knowledge', exits: [{ label: '回走廊', to: 'corridor', x: 100, y: 450 }] },
+  { id: 'shadow_room', name: '黑影牛奶的房間', bg: 'corridor', props: [{ label: '戲劇寶座', x: 480, y: 250, type: 'throne' }], exits: [{ label: '回走廊', to: 'corridor', x: 100, y: 450 }] },
+  { id: 'bathroom', name: '浴室', bg: 'corridor', exits: [{ label: '回走廊', to: 'corridor', x: 100, y: 450 }] },
+  { id: 'kitchen', name: '廚房', bg: 'garden', exits: [{ label: '回走廊', to: 'corridor', x: 100, y: 450 }] },
+  { id: 'storage', name: '雜物間', bg: 'corridor', exits: [{ label: '回走廊', to: 'corridor', x: 100, y: 450 }] },
+  { id: 'garden', name: '外面的花園', bg: 'garden', exits: [{ label: '回走廊', to: 'corridor', x: 100, y: 450 }] },
+  { id: 'roof', name: '塔頂', bg: 'title', exits: [{ label: '回走廊', to: 'corridor', x: 100, y: 450 }] }
+];
+
+const DUO_PROB = { garden: 0.3, roof: 0.3 };
+const state = {
+  room: 'lobby',
+  player: { x: 480, y: 320 },
+  npcRoom: { shadow: 'shadow_room', berry: 'kitchen' },
+  duoRoom: null,
+  metGardenDuo: false,
+  metCorridorDuo: false,
+  inventory: [],
+  showPortrait: true,
+  images: {},
+  dialogQueue: [],
+  currentSpeaker: '旁白'
+};
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+function loadImages() {
+  for (const [k, src] of Object.entries(BG_PATHS)) {
+    const saved = localStorage.getItem('spire_bg_' + k);
+    const img = new Image();
+    img.src = saved || src;
+    state.images[k] = img;
+  }
+}
+
+function handleBgUpload(e) {
+  const files = [...e.target.files];
+  const keys = ['title', 'corridor', 'knowledge', 'garden'];
+  files.slice(0, 4).forEach((file, idx) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const key = keys[idx];
+      try { localStorage.setItem('spire_bg_' + key, reader.result); } catch (_) {}
+      const img = new Image();
+      img.src = reader.result;
+      state.images[key] = img;
+      render();
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function rerollEncounters(notify = false) {
+  const candidates = ['lobby', 'corridor', 'bathroom', 'kitchen', 'storage', 'garden', 'roof'];
+  let pickedDuo = null;
+  for (const r of candidates) {
+    const p = DUO_PROB[r] ?? 0.1;
+    if (Math.random() < p) { pickedDuo = r; break; }
+  }
+  if (pickedDuo) {
+    state.duoRoom = pickedDuo;
+    state.npcRoom.shadow = pickedDuo;
+    state.npcRoom.berry = pickedDuo;
+  } else {
+    state.duoRoom = null;
+    state.npcRoom.shadow = Math.random() < 0.5 ? 'shadow_room' : candidates[Math.floor(Math.random() * candidates.length)];
+    state.npcRoom.berry = Math.random() < 0.5 ? 'kitchen' : (Math.random() < 0.5 ? 'garden' : candidates[Math.floor(Math.random() * candidates.length)]);
+  }
+  if (notify) setDialog('系統', '已重新分配黑影牛奶餅乾與藍莓塔餅乾的位置。');
+  renderUI();
+}
+
+function setDialog(speaker, lines, choices = []) {
+  state.currentSpeaker = speaker;
+  state.dialogQueue = Array.isArray(lines) ? [...lines] : [lines];
+  const textEl = document.getElementById('dialogText');
+  const speakerEl = document.getElementById('speaker');
+  const choicesEl = document.getElementById('choices');
+  const pBox = document.getElementById('portraitBox');
+  speakerEl.textContent = speaker;
+  pBox.textContent = state.showPortrait ? speaker : 'OFF';
+  textEl.textContent = state.dialogQueue.shift() || '';
+  choicesEl.innerHTML = '';
+  choices.forEach(c => {
+    const btn = document.createElement('button');
+    btn.textContent = c.label;
+    btn.onclick = () => { choicesEl.innerHTML = ''; c.action(); };
+    choicesEl.appendChild(btn);
+  });
+}
+
+function enterRoom(roomId) {
+  state.room = roomId;
+  state.player = { x: 480, y: 340 };
+  rerollEncounters(false);
+  if (roomId === 'garden' && state.duoRoom === 'garden') state.metGardenDuo = true;
+  if (roomId === 'corridor' && state.duoRoom === 'corridor') state.metCorridorDuo = true;
+  renderUI();
+}
+
+function triggerBlueberryDoor() {
+  if (state.metGardenDuo) {
+    setDialog('黑影牛奶餅乾', '嘖，不是說了不準靠近這裡嗎，離開', [{
+      label: '離開',
+      action: () => { enterRoom('corridor'); setDialog('旁白', '你退回了走廊。'); }
+    }]);
+    return;
+  }
+  setDialog('黑影牛奶餅乾', '不對不對~這裡可不是你該來打擾的地方', [
+    { label: '這間房間你藏了什麼？', action: () => setDialog('黑影牛奶餅乾', '藏了什麼？當然是只屬於這裡的秘密……別再問了。') },
+    { label: '順著他的話', action: () => setDialog('黑影牛奶餅乾', '呵呵，算你識相，乖乖當你的觀眾吧。') },
+    { label: '離開', action: () => setDialog('旁白', '你決定先離開門前。') }
+  ]);
+}
+
+function talkDuo(roomId) {
+  if (roomId === 'garden') {
+    state.metGardenDuo = true;
+    setDialog('黑影牛奶餅乾＆藍莓塔餅乾', [
+      '黑影牛奶餅乾：喔？有觀眾為了看未公開的劇本跑來這裡了',
+      '藍莓塔餅乾：黑影你別這樣嚇人家啦！',
+      '藍莓塔餅乾：花園這裡都可以隨便看看~我先帶黑影離開啦'
+    ]);
+  } else if (roomId === 'roof') {
+    setDialog('旁白（兩人未察覺玩家到來）', [
+      '藍莓塔餅乾：黑影…今天的星星好漂亮，像銀河一樣閃閃亮亮的',
+      '黑影牛奶餅乾：嗯，跟我的小藍莓一樣漂亮',
+      '藍莓塔餅乾：！！你別這樣逗我…'
+    ]);
+  } else if (roomId === 'corridor') {
+    state.metCorridorDuo = true;
+    setDialog('黑影牛奶餅乾＆藍莓塔餅乾', [
+      '黑影牛奶餅乾：喔？有觀眾為了看未公開的劇本跑來這裡了',
+      '藍莓塔餅乾：黑影你別這樣嚇人家啦！'
+    ]);
+  } else if (roomId === 'bathroom') {
+    setDialog('浴室（無法進入）', '你想進來浴室？現在可不行，我和小藍莓在裡面，別來打擾');
+  } else if (roomId === 'storage') {
+    setDialog('雜物間（聽見聲音）', [
+      '黑影牛奶餅乾：小藍莓，幫我把木偶們拿來好嗎？',
+      '藍莓塔餅乾：木偶…阿！在這裡~'
+    ]);
+  } else if (roomId === 'kitchen') {
+    setDialog('廚房', [
+      '藍莓塔餅乾：黑影…我拿不到糖粉…幫我拿好不好？',
+      '黑影牛奶餅乾：拿好了，別像上次一樣把自己弄得全身都是糖粉'
+    ]);
+  } else {
+    setDialog('黑影牛奶餅乾＆藍莓塔餅乾', '沒想到會在這裡遇到你們。');
+  }
+}
+
+function talkSolo(who, roomId) {
+  if (who === 'shadow') {
+    const lines = {
+      corridor: '又在這裡晃悠了？別被牆上的畫像騙走眼睛。',
+      bathroom: '你想進來浴室？現在可不行，我還在裡面，別來打擾',
+      storage: '有觀眾闖進後台了？這裡可不是你該來的地方',
+      garden: '嗯？你居然能找到來花園的路？小心點，可別踩到小藍莓盡心養的花，踩到的話…後果自負',
+      roof: '你看見了黑影牛奶餅乾在塔頂看著星星，還是別打擾他了吧',
+      shadow_room: '喂喂喂，那裡可不是你能坐的，我可沒有允許觀眾親自上台演出'
+    };
+    const speaker = roomId === 'roof' ? '旁白' : '黑影牛奶餅乾';
+    setDialog(speaker, lines[roomId] || '沒想到會在這裡遇到你。');
+  } else {
+    if (roomId === 'storage') {
+      setDialog('藍莓塔餅乾', '你好呀~我在整理雜物間', [
+        { label: '需要幫忙嗎？', action: () => setDialog('藍莓塔餅乾', '那真是太好了！謝謝你') },
+        { label: '離開', action: () => setDialog('旁白', '你點點頭離開了。') }
+      ]);
+      return;
+    }
+    if (roomId === 'kitchen') {
+      setDialog('藍莓塔餅乾', '阿！正好你來了，要不要嘗嘗剛出爐的藍莓塔！', [
+        {
+          label: '接受',
+          action: () => {
+            if (!state.inventory.includes('小藍莓親手烤的藍莓塔')) {
+              state.inventory.push('小藍莓親手烤的藍莓塔');
+            }
+            renderUI();
+            setDialog('系統', '獲得道具：小藍莓親手烤的藍莓塔');
+          }
+        },
+        { label: '婉拒', action: () => setDialog('旁白', '你禮貌地婉拒了，無事發生。') }
+      ]);
+      return;
+    }
+    const lines = {
+      corridor: '誒？居然在這裡遇見你~謊言之塔很大，小心迷路喔！',
+      garden: '你也是來賞花的嗎~最近藍玫瑰開的很漂亮喔！',
+      bathroom: '抱歉，我在浴室裡喔，可能要等我一下！',
+      roof: '你也是來看星星的嗎？今天天氣很好，能很明顯的看到星星喔！'
+    };
+    setDialog('藍莓塔餅乾', lines[roomId] || '沒想到會在這裡遇到你。');
+  }
+}
+
+function interactNearest() {
+  const room = ROOMS.find(r => r.id === state.room);
+  if (state.duoRoom === state.room) { talkDuo(state.room); return; }
+  if (state.npcRoom.shadow === state.room) { talkSolo('shadow', state.room); return; }
+  if (state.npcRoom.berry === state.room) { talkSolo('berry', state.room); return; }
+
+  const targets = [...(room.doors || []), ...(room.exits || []), ...(room.props || [])];
+  let best = null, bestDist = 110;
+  for (const t of targets) {
+    const d = Math.hypot(t.x - state.player.x, t.y - state.player.y);
+    if (d < bestDist) { best = t; bestDist = d; }
+  }
+  if (!best) { setDialog('旁白', '附近沒有可互動的物件。'); return; }
+  if (best.lockedMsg) { setDialog('門牌', best.lockedMsg); return; }
+  if (best.special === 'blueberry_door') { triggerBlueberryDoor(); return; }
+  if (best.type === 'painting') { setDialog('知識之塔畫像', '這是黑影牛奶餅乾未墮落前的知識之塔。'); return; }
+  if (best.type === 'throne') { setDialog('戲劇寶座', '喂喂喂，那裡可不是你能坐的，我可沒有允許觀眾親自上台演出'); return; }
+  if (best.to) enterRoom(best.to);
+}
+
+function moveStep(dx, dy) {
+  state.player.x = Math.max(40, Math.min(920, state.player.x + dx));
+  state.player.y = Math.max(80, Math.min(500, state.player.y + dy));
+  render();
+}
+
+function togglePortrait() {
+  state.showPortrait = !state.showPortrait;
+  document.getElementById('portraitBox').style.display = state.showPortrait ? 'flex' : 'none';
+}
+
+function renderUI() {
+  const room = ROOMS.find(r => r.id === state.room);
+  document.getElementById('roomLabel').textContent = `｜目前：${room.name}`;
+  const map = document.getElementById('map');
+  map.innerHTML = '';
+  ROOMS.forEach(r => {
+    const b = document.createElement('button');
+    b.className = 'room-btn' + (r.id === state.room ? ' active' : '');
+    b.textContent = r.name;
+    b.onclick = () => enterRoom(r.id);
+    map.appendChild(b);
+  });
+  const inv = document.getElementById('inventory');
+  inv.innerHTML = state.inventory.length
+    ? state.inventory.map(i => `<div class="inv-item">${i}</div>`).join('')
+    : '尚無道具';
+  document.getElementById('flags').textContent =
+    `花園同框紀錄：${state.metGardenDuo ? '是' : '否'}｜走廊同框紀錄：${state.metCorridorDuo ? '是' : '否'}`;
+  render();
+}
+
+function render() {
+  const room = ROOMS.find(r => r.id === state.room);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const img = state.images[room.bg];
+  if (img && img.complete && img.naturalWidth > 0) {
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  } else {
+    const g = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    g.addColorStop(0, '#181e46');
+    g.addColorStop(1, '#0c0f24');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  const drawNode = (x, y, label, color) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = '12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, x, y - 22);
+  };
+
+  [...(room.doors || []), ...(room.exits || [])].forEach(d => drawNode(d.x, d.y, d.label, '#d8b56a'));
+  (room.props || []).forEach(p => drawNode(p.x, p.y, p.label, '#8ad8ff'));
+
+  if (state.duoRoom === state.room) {
+    drawNode(610, 310, '黑影牛奶', '#5fa8ff');
+    drawNode(660, 310, '小藍莓', '#79e2c4');
+  } else {
+    if (state.npcRoom.shadow === state.room) drawNode(630, 310, '黑影牛奶', '#5fa8ff');
+    if (state.npcRoom.berry === state.room) drawNode(630, 310, '小藍莓', '#79e2c4');
+  }
+  drawNode(state.player.x, state.player.y, '玩家', '#ff7aa2');
+}
+
+canvas.addEventListener('pointerdown', e => {
+  const rect = canvas.getBoundingClientRect();
+  state.player.x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+  state.player.y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+  render();
+});
+window.addEventListener('keydown', e => {
+  if (e.key === 'ArrowUp' || e.key === 'w') moveStep(0, -20);
+  if (e.key === 'ArrowDown' || e.key === 's') moveStep(0, 20);
+  if (e.key === 'ArrowLeft' || e.key === 'a') moveStep(-20, 0);
+  if (e.key === 'ArrowRight' || e.key === 'd') moveStep(20, 0);
+  if (e.key === ' ') { e.preventDefault(); interactNearest(); }
+});
+
+loadImages();
+rerollEncounters(false);
+renderUI();
+</script>
+</body>
+</html>
